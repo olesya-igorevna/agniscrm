@@ -128,3 +128,32 @@ CRUD компаний требует основу PostgreSQL из PR #6 (вет�
 ```sh
 TEST_DATABASE_URL='postgres://agnis:agnis@localhost:5432/agnis_test?sslmode=disable' go test -race ./...
 ```
+
+### Создание тестовой базы с нуля
+
+Нужны запущенный Docker, Go 1.26+ и установленный `goose`.
+Команды выполняются из корня репозитория. Для тестов создаётся отдельная
+база `agnis_test`; рабочая база `agnis` не очищается и не изменяется.
+
+```sh
+# Запустить PostgreSQL и дождаться готовности.
+docker compose -f deploy/docker-compose.yml up -d --wait db
+
+# Выполняется один раз, когда agnis_test ещё не существует.
+docker compose -f deploy/docker-compose.yml exec -T db createdb -U agnis -O agnis agnis_test
+
+# Адрес именно тестовой базы; DATABASE_URL рабочего сервера не меняем.
+export TEST_DATABASE_URL='postgres://agnis:agnis@localhost:5432/agnis_test?sslmode=disable'
+
+# Создать таблицы и загрузить начальные данные в тестовую базу.
+goose -dir migrations postgres "$TEST_DATABASE_URL" up
+goose -dir migrations postgres "$TEST_DATABASE_URL" status
+
+# Выполнить все тесты, включая интеграционные, без использования кеша.
+go test -race -count=1 ./...
+```
+
+При повторном запуске пропустите `createdb`: миграции `goose up` применяют
+только ещё не выполненные изменения. Если переменная `TEST_DATABASE_URL`
+не задана, интеграционные тесты PostgreSQL пропускаются. Тесты добавляют и
+удаляют свои записи, поэтому нельзя указывать здесь базу с рабочими данными.
