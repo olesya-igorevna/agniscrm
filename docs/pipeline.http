@@ -1,0 +1,86 @@
+@base = http://localhost:8080
+# На свежей базе id нового этапа = 7, новой сделки = 4.
+# При повторном создании подставьте id из ответов сервера.
+@stageId = 7
+@dealId = 4
+
+### Список этапов, сортировка по position
+GET {{base}}/api/v1/stages
+
+### Создать этап в конце
+POST {{base}}/api/v1/stages
+Content-Type: application/json
+
+{"name":"Переговоры"}
+
+### Получить этап
+GET {{base}}/api/v1/stages/{{stageId}}
+
+### Переставить этап: остальные позиции сдвигаются
+POST {{base}}/api/v1/stages/{{stageId}}/update
+Content-Type: application/json
+
+{"name":"Переговоры","position":2,"outcome":"open"}
+
+### Список сделок
+GET {{base}}/api/v1/deals
+
+### Создать сделку (company_id наследуется от контакта, owner_id станет 1)
+POST {{base}}/api/v1/deals
+Content-Type: application/json
+
+{"title":"Поставка","contact_id":1,"amount":150000,"stage_id":{{stageId}}}
+
+### Получить сделку
+GET {{base}}/api/v1/deals/{{dealId}}
+
+### Полностью заменить редактируемые поля
+POST {{base}}/api/v1/deals/{{dealId}}/update
+Content-Type: application/json
+
+{"title":"Поставка обновлена","contact_id":1,"stage_id":{{stageId}},"description":"Комментарий"}
+
+### Успешное закрытие: closed_at заполнится (этап 5 из начальных данных)
+POST {{base}}/api/v1/deals/{{dealId}}/move
+Content-Type: application/json
+
+{"stage_id":5}
+
+### Отказ: closed_at заполнится (этап 6 из начальных данных)
+POST {{base}}/api/v1/deals/{{dealId}}/move
+Content-Type: application/json
+
+{"stage_id":6}
+
+### Вернуть в работу: closed_at станет null
+POST {{base}}/api/v1/deals/{{dealId}}/move
+Content-Type: application/json
+
+{"stage_id":{{stageId}}}
+
+### 409 conflict: этап используется сделкой
+POST {{base}}/api/v1/stages/{{stageId}}/delete
+
+### 400 validation_error: несуществующий этап
+POST {{base}}/api/v1/deals/{{dealId}}/move
+Content-Type: application/json
+
+{"stage_id":99999999}
+
+### 400 invalid_json: сумма должна быть целым числом копеек
+POST {{base}}/api/v1/deals
+Content-Type: application/json
+
+{"title":"Тест","contact_id":1,"amount":1.5}
+
+### 409 conflict: имя этапа дублирует начальный этап без учёта регистра
+POST {{base}}/api/v1/stages
+Content-Type: application/json
+
+{"name":"новый лид"}
+
+### Удалить сделку: связанные задачи останутся, их deal_id обнулится
+POST {{base}}/api/v1/deals/{{dealId}}/delete
+
+### Теперь можно удалить освободившийся этап
+POST {{base}}/api/v1/stages/{{stageId}}/delete

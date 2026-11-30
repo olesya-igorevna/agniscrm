@@ -9,10 +9,12 @@ import (
 type Usecase struct {
 	storage  *storage.Storage
 	Contacts *Contacts
+	Stages   *Stages
+	Deals    *Deals
 }
 
 func New(st *storage.Storage) *Usecase {
-	return &Usecase{storage: st, Contacts: NewContacts(st)}
+	return &Usecase{storage: st, Contacts: NewContacts(st), Stages: NewStages(st), Deals: NewDeals(st)}
 }
 
 // Health проверяет, что все нижележащие слои живы.
