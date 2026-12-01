@@ -1,0 +1,52 @@
+@base = http://localhost:8080
+# На свежей базе после начальных данных новая компания получит id=3.
+# При повторном создании подставьте id из ответа сервера.
+@companyId = 3
+
+### Список компаний
+GET {{base}}/api/v1/companies
+
+### Компания из начальных данных
+GET {{base}}/api/v1/companies/1
+
+### Создать компанию
+POST {{base}}/api/v1/companies
+Content-Type: application/json
+
+{"name":"Тестовая компания","website":"https://example.com","phone":"+79990000000","comment":"Проверка API"}
+
+### Полная замена: пропущенные необязательные поля очистятся
+POST {{base}}/api/v1/companies/{{companyId}}/update
+Content-Type: application/json
+
+{"name":"Обновлённая компания"}
+
+### Удалить созданную компанию
+POST {{base}}/api/v1/companies/{{companyId}}/delete
+
+### 400 validation_error, поле name
+POST {{base}}/api/v1/companies
+Content-Type: application/json
+
+{"name":" "}
+
+### 400 validation_error, поле website
+POST {{base}}/api/v1/companies
+Content-Type: application/json
+
+{"name":"Тест","website":"example.com"}
+
+### 400 invalid_json: неверный тип
+POST {{base}}/api/v1/companies
+Content-Type: application/json
+
+{"name":123}
+
+### 400 invalid_id
+GET {{base}}/api/v1/companies/abc
+
+### 404 not_found
+GET {{base}}/api/v1/companies/99999999
+
+### 409 conflict: компания используется начальными контактами
+POST {{base}}/api/v1/companies/1/delete
