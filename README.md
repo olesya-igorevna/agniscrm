@@ -1,28 +1,89 @@
 # agniscrm
 Лёгкая self-hosted CRM для малого бизнеса
 
-В этой ветке реализована задача **«Контакт: Go-структура и CRUD на моках»**.
+Этап 2: хранение контактов переведено с моков в PostgreSQL (sqlx + драйвер
+`lib/pq`), добавлены миграции Goose, `context.Context` прокинут через все слои
+(`handler → usecase → storage`).
 
-## Запуск
+## Запуск локально
 
-Нужен Go 1.26 или новее. При первом запуске потребуется доступ к зависимостям.
+Нужен Go 1.26 или новее и PostgreSQL 16.
+
+### 1. Поднять PostgreSQL через Docker Compose
 
 ```sh
-go mod download
+docker compose -f deploy/docker-compose.yml up -d
+```
+
+Поднимется контейнер `agnis-db` (образ `postgres:16-alpine`): пользователь,
+пароль и база — `agnis`, порт `5432`, именованный том `pgdata` для сохранности
+данных и healthcheck через `pg_isready`. Проверка готовности:
+
+```sh
+docker compose -f deploy/docker-compose.yml ps
+# ожидаем: agnis-db  Up (healthy)
+```
+
+Остановить (данные тома сохраняются): `docker compose -f deploy/docker-compose.yml down`
+Удалить и данные: `... down -v`.
+
+### 2. Применить миграции Goose
+
+```sh
+export DATABASE_URL="postgres://agnis:agnis@localhost:5432/agnis?sslmode=disable"
+goose -dir migrations postgres "$DATABASE_URL" up
+```
+
+Миграции: `migrations/00001_init.sql` (схема) и `migrations/00002_seed.sql`
+(начальные данные приложения А). Статус и откат:
+
+```sh
+goose -dir migrations postgres "$DATABASE_URL" status
+goose -dir migrations postgres "$DATABASE_URL" down   # откатить последнюю
+goose -dir migrations postgres "$DATABASE_URL" up     # применить заново
+```
+
+> `goose` ставится через `go install github.com/pressly/goose/v3/cmd/goose@latest`
+> и кладётся в `~/go/bin`. Если `~/go/bin` нет в `PATH`, добавь
+> `export PATH="$PATH:$HOME/go/bin"` в `~/.zshrc`.
+
+### 3. Запустить сервер
+
+```sh
+export DATABASE_URL="postgres://agnis:agnis@localhost:5432/agnis?sslmode=disable"
 go run ./cmd/server
 ```
 
 Адрес по умолчанию: `http://localhost:8080`.
-`HTTP_ADDR` задаёт адрес прослушивания (например, `:8090`),
-`GIN_MODE` — стандартная переменная Gin для выбора режима (`debug`, `release`, `test`).
-База данных и `.env` для запуска не нужны. Данные хранятся в памяти и
-сбрасываются при перезапуске. Авторизация на этом этапе отсутствует.
+`HTTP_ADDR` — адрес прослушивания (например, `:8090`),
+`GIN_MODE` — режим Gin (`debug`, `release`, `test`),
+`DB_TIMEOUT` — таймаут запроса к базе (по умолчанию `3s`).
+`DATABASE_URL` обязательна: без неё сервер завершится с ошибкой.
+
+### Проверки кода
 
 ```sh
 go fmt ./...
 go vet ./...
 go build ./...
 go test -race ./...
+```
+
+## Интеграционные тесты с PostgreSQL
+
+Тесты хранилища PostgreSQL (`internal/storage/postgres`) запускаются только при
+заданной `TEST_DATABASE_URL`, иначе пропускаются (`t.Skip`). База при этом должна
+быть поднята, а миграции применены (шаги 1–2 выше).
+
+```sh
+export TEST_DATABASE_URL="postgres://agnis:agnis@localhost:5432/agnis?sslmode=disable"
+go test -race ./...
+```
+
+Проверка «на живой БД» одной командой (БД → миграции down/up → тесты):
+
+```sh
+./deploy/scripts/check-live-db.sh
 ```
 
 ## Методы контактов
@@ -75,14 +136,15 @@ curl -i -X POST http://localhost:8080/api/v1/contacts/4/delete
 ## Подключение к общему приложению
 
 `Handler.Register` подключает методы контактов к общему Gin-router.
-`usecase.ContactRepository` задаёт интерфейс хранилища.
+`usecase.ContactRepository` задаёт интерфейс хранилища; его реализуют
+`storage/memory` (мок, для модульных тестов) и `storage/postgres` (sqlx).
+Фасад `storage.Storage` делегирует PostgreSQL, когда подключение задано.
 
-Связи с другими сущностями пока представлены моковыми наборами id:
-пользователи 1–3, компании 1–2, контакты 1–3 используются сделками.
-При подключении остальных сущностей эти наборы нужно заменить проверками
-общих карт пользователей, компаний, сделок и задач под тем же мьютексом.
-Иначе новые связи не будут учитываться при удалении.
+Проверка существования связанных сущностей (`company_id`, `owner_id`) и запрет
+удаления используемого контакта на этапе 2 выполняются ограничениями PostgreSQL
+(внешние ключи `ON DELETE RESTRICT`); ошибки БД переводятся в доменные в
+`storage/postgres/errors.go` (таблица 9.1 ТЗ).
 
 В приложении А ТЗ у Сергея Лебедева (id=3) отсутствует способ связи.
 Начальная запись перенесена как в ТЗ; при её изменении требуется указать
-хотя бы один способ связи. Даты начальных контактов устанавливаются при запуске.
+хотя бы один способ связи.
