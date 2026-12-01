@@ -47,8 +47,8 @@ func normalizeStage(in domain.StageInput) (domain.StageInput, error) {
 	if n := utf8.RuneCountInString(in.Name); n < 1 || n > 50 {
 		details = append(details, domain.FieldError{Field: "name", Message: "название должно содержать 1–50 символов"})
 	}
-	if in.Position != nil && (*in.Position < 1 || int64(*in.Position) > 2147483646) {
-		details = append(details, domain.FieldError{Field: "position", Message: "позиция должна быть от 1 до 2147483646"})
+	if in.Position != nil && (*in.Position < 1 || int64(*in.Position) > 2147483647) {
+		details = append(details, domain.FieldError{Field: "position", Message: "позиция должна быть от 1 до 2147483647"})
 	}
 	if in.Outcome != domain.OutcomeOpen && in.Outcome != domain.OutcomeWon && in.Outcome != domain.OutcomeLost {
 		details = append(details, domain.FieldError{Field: "outcome", Message: "ожидается open, won или lost"})

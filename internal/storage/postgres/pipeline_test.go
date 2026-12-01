@@ -4,26 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"sync"
 	"testing"
 	"time"
 
 	"agnis-crm/internal/domain"
-
-	"github.com/jmoiron/sqlx"
+	"agnis-crm/internal/testdb"
 )
 
 func TestConcurrentStagePositions(t *testing.T) {
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("TEST_DATABASE_URL required")
-	}
-	db, err := sqlx.Connect("postgres", url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := testdb.Open(t)
+	var err error
 	s := New(db, 3*time.Second)
 	ctx := context.Background()
 	position := 2
@@ -64,15 +55,8 @@ func TestConcurrentStagePositions(t *testing.T) {
 	}
 }
 func TestPipelineContext(t *testing.T) {
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("TEST_DATABASE_URL required")
-	}
-	db, err := sqlx.Connect("postgres", url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := testdb.Open(t)
+	var err error
 	s := New(db, 50*time.Millisecond)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

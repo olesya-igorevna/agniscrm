@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -74,4 +75,34 @@ func assertPipelineField(t *testing.T, err error, field string) {
 		}
 	}
 	t.Fatalf("missing field %s: %+v", field, validation.Details)
+}
+
+func TestDealCompanyJSONPresence(t *testing.T) {
+	for _, tc := range []struct {
+		body     string
+		provided bool
+		id       int64
+	}{
+		{`{"title":"Test","contact_id":1}`, false, 0},
+		{`{"title":"Test","contact_id":1,"company_id":null}`, true, 0},
+		{`{"title":"Test","contact_id":1,"company_id":2}`, true, 2},
+	} {
+		var in domain.DealInput
+		if err := json.Unmarshal([]byte(tc.body), &in); err != nil {
+			t.Fatal(err)
+		}
+		in, err := normalizeDeal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if in.CompanyIDProvided != tc.provided {
+			t.Fatalf("wrong presence flag for %s", tc.body)
+		}
+		if tc.id == 0 && in.CompanyID != nil {
+			t.Fatal("expected nil pointer")
+		}
+		if tc.id != 0 && (in.CompanyID == nil || *in.CompanyID != tc.id) {
+			t.Fatal("expected company id")
+		}
+	}
 }

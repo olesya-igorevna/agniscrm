@@ -84,7 +84,7 @@ func (s *Store) writeDeal(ctx context.Context, id *int64, in domain.DealInput) (
 	if err != nil {
 		return domain.Deal{}, pipelineError(ctx, err)
 	}
-	if in.CompanyID == nil {
+	if in.CompanyID == nil && !in.CompanyIDProvided {
 		in.CompanyID = contact.CompanyID
 	}
 	owner := int64(1)

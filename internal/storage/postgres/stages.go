@@ -44,6 +44,25 @@ func (s *Store) stageTx(ctx context.Context) (*sqlx.Tx, error) {
 	}
 	return tx, nil
 }
+
+const maxStagePosition int64 = 2147483647
+
+// Called under stageTx's lock, before SQL performs any increment.
+func insertionPosition(ctx context.Context, tx *sqlx.Tx, requested *int, excludeID int64) (int, error) {
+	var highest int64
+	if err := tx.GetContext(ctx, &highest, `SELECT COALESCE(MAX(position)::bigint,0) FROM stages WHERE id<>$1`, excludeID); err != nil {
+		return 0, err
+	}
+	target := highest + 1
+	if requested != nil {
+		target = int64(*requested)
+	}
+	if target < 1 || target > maxStagePosition || (highest == maxStagePosition && target <= highest) {
+		return 0, pipelineValidation("position", "итоговые позиции этапов выходят за пределы INTEGER")
+	}
+	return int(target), nil
+}
+
 func (s *Store) CreateStage(ctx context.Context, in domain.StageInput) (domain.Stage, error) {
 	ctx, cancel := s.withTimeout(ctx)
 	defer cancel()
@@ -52,12 +71,7 @@ func (s *Store) CreateStage(ctx context.Context, in domain.StageInput) (domain.S
 		return domain.Stage{}, pipelineError(ctx, err)
 	}
 	defer tx.Rollback()
-	var position int
-	if in.Position == nil {
-		err = tx.GetContext(ctx, &position, `SELECT COALESCE(MAX(position),0)+1 FROM stages`)
-	} else {
-		position = *in.Position
-	}
+	position, err := insertionPosition(ctx, tx, in.Position, 0)
 	if err == nil {
 		_, err = tx.ExecContext(ctx, `UPDATE stages SET position=position+1,updated_at=now() WHERE position >= $1`, position)
 	}
@@ -90,12 +104,7 @@ func (s *Store) UpdateStage(ctx context.Context, id int64, in domain.StageInput)
 	if _, err = tx.ExecContext(ctx, `UPDATE stages SET position=position-1,updated_at=now() WHERE position>$1 AND id<>$2`, old.Position, id); err != nil {
 		return domain.Stage{}, pipelineError(ctx, err)
 	}
-	var position int
-	if in.Position == nil {
-		err = tx.GetContext(ctx, &position, `SELECT COALESCE(MAX(position),0)+1 FROM stages WHERE id<>$1`, id)
-	} else {
-		position = *in.Position
-	}
+	position, err := insertionPosition(ctx, tx, in.Position, id)
 	if err == nil {
 		_, err = tx.ExecContext(ctx, `UPDATE stages SET position=position+1,updated_at=now() WHERE position >= $1 AND id<>$2`, position, id)
 	}

@@ -3,7 +3,6 @@ package handler_test
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -11,11 +10,10 @@ import (
 	"agnis-crm/internal/domain"
 	"agnis-crm/internal/handler"
 	"agnis-crm/internal/storage"
+	"agnis-crm/internal/testdb"
 	"agnis-crm/internal/usecase"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jmoiron/sqlx"
-	_ "github.com/lib/pq"
 )
 
 func TestPipelineInvalidRequests(t *testing.T) {
@@ -58,15 +56,7 @@ func decodePipeline[T any](t *testing.T, body []byte) T {
 	return item
 }
 func TestPipelinePostgres(t *testing.T) {
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("TEST_DATABASE_URL required")
-	}
-	db, err := sqlx.Connect("postgres", url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := testdb.Open(t)
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	handler.New(usecase.New(storage.NewWithDB(db, 3*time.Second))).Register(r)
@@ -182,4 +172,85 @@ func TestPipelinePostgres(t *testing.T) {
 	request(t, r, "POST", fmt.Sprintf("/api/v1/stages/%d/delete", inserted.ID), "", 200)
 	request(t, r, "GET", fmt.Sprintf("/api/v1/stages/%d", inserted.ID), "", 404)
 	request(t, r, "POST", "/api/v1/stages/99999999/delete", "", 404)
+}
+
+func TestDealCompanyPresencePostgres(t *testing.T) {
+	db := testdb.Open(t)
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	handler.New(usecase.New(storage.NewWithDB(db, 3*time.Second))).Register(r)
+	cases := []struct {
+		name, extra string
+		want        int64
+	}{
+		{"omitted", "", 1},
+		{"explicit null", `,"company_id":null`, 0},
+		{"explicit id", `,"company_id":2`, 2},
+	}
+	assertCompany := func(t *testing.T, item domain.Deal, want int64) {
+		t.Helper()
+		if want == 0 {
+			if item.CompanyID != nil {
+				t.Fatalf("want null company, got %d", *item.CompanyID)
+			}
+		} else if item.CompanyID == nil || *item.CompanyID != want {
+			t.Fatalf("want company %d, got %+v", want, item.CompanyID)
+		}
+	}
+	for _, tc := range cases {
+		t.Run("create/"+tc.name, func(t *testing.T) {
+			body := `{"title":"Company presence","contact_id":1` + tc.extra + `}`
+			item := decodePipeline[domain.Deal](t, request(t, r, "POST", "/api/v1/deals", body, 201).Body.Bytes())
+			assertCompany(t, item, tc.want)
+			persisted := decodePipeline[domain.Deal](t, request(t, r, "GET", fmt.Sprintf("/api/v1/deals/%d", item.ID), "", 200).Body.Bytes())
+			assertCompany(t, persisted, tc.want)
+		})
+	}
+	item := decodePipeline[domain.Deal](t, request(t, r, "POST", "/api/v1/deals", `{"title":"For update","contact_id":1}`, 201).Body.Bytes())
+	path := fmt.Sprintf("/api/v1/deals/%d", item.ID)
+	for _, tc := range cases {
+		t.Run("update/"+tc.name, func(t *testing.T) {
+			body := `{"title":"Updated","contact_id":1` + tc.extra + `}`
+			updated := decodePipeline[domain.Deal](t, request(t, r, "POST", path+"/update", body, 200).Body.Bytes())
+			assertCompany(t, updated, tc.want)
+			persisted := decodePipeline[domain.Deal](t, request(t, r, "GET", path, "", 200).Body.Bytes())
+			assertCompany(t, persisted, tc.want)
+		})
+	}
+	// Omission must restore inheritance even after an explicit null in the previous update.
+	request(t, r, "POST", path+"/update", `{"title":"Clear","contact_id":1,"company_id":null}`, 200)
+	restored := decodePipeline[domain.Deal](t, request(t, r, "POST", path+"/update", `{"title":"Inherit","contact_id":1}`, 200).Body.Bytes())
+	assertCompany(t, restored, 1)
+}
+
+func TestStagePositionOverflowPostgres(t *testing.T) {
+	db := testdb.Open(t)
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	handler.New(usecase.New(storage.NewWithDB(db, 3*time.Second))).Register(r)
+	high := decodePipeline[domain.Stage](t, request(t, r, "POST", "/api/v1/stages", `{"name":"Max position","position":2147483647}`, 201).Body.Bytes())
+	for _, body := range []string{`{"name":"Append"}`, `{"name":"Shift","position":1}`} {
+		response := request(t, r, "POST", "/api/v1/stages", body, 400)
+		if !strings.Contains(response.Body.String(), `"code":"validation_error"`) || !strings.Contains(response.Body.String(), `"field":"position"`) {
+			t.Fatal(response.Body.String())
+		}
+		unchanged := decodePipeline[domain.Stage](t, request(t, r, "GET", fmt.Sprintf("/api/v1/stages/%d", high.ID), "", 200).Body.Bytes())
+		if unchanged.Position != 2147483647 {
+			t.Fatal("overflow mutated existing stage")
+		}
+		first := decodePipeline[domain.Stage](t, request(t, r, "GET", "/api/v1/stages/1", "", 200).Body.Bytes())
+		if first.Position != 1 {
+			t.Fatal("failed insertion was not atomic")
+		}
+	}
+	// An update first vacates the old slot; its valid final position must be accepted.
+	moved := decodePipeline[domain.Stage](t, request(t, r, "POST", "/api/v1/stages/1/update", `{"name":"Moved to max","position":2147483647}`, 200).Body.Bytes())
+	if moved.Position != 2147483647 {
+		t.Fatal("valid boundary update rejected")
+	}
+	request(t, r, "POST", "/api/v1/stages/1/update", `{"name":"Invalid","position":2147483648}`, 400)
+	unchanged := decodePipeline[domain.Stage](t, request(t, r, "GET", "/api/v1/stages/1", "", 200).Body.Bytes())
+	if unchanged.Name != "Moved to max" || unchanged.Position != 2147483647 {
+		t.Fatal("invalid update changed stage")
+	}
 }

@@ -55,6 +55,10 @@ func pipelineError(ctx context.Context, err error) error {
 	if err == nil {
 		return nil
 	}
+	var validation *domain.ValidationError
+	if errors.As(err, &validation) {
+		return err
+	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return domain.ErrTimeout
 	}
