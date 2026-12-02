@@ -2,6 +2,7 @@ import { useState, useEffect, type FormEvent } from "react";
 import {
   getContacts,
   createContact,
+  updateContact,
   deleteContact as deleteContactApi,
   type Contact,
 } from "../../api/contactsApi";
@@ -35,6 +36,7 @@ function ContactsPage() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
+  const [editingContact, setEditingContact] = useState<Contact | null>(null);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -97,43 +99,58 @@ function ContactsPage() {
 
   
   async function addContact(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  event.preventDefault();
 
-    if (!validateForm()) {
-      return;
-    }
-
-    const newContact = {
-      name: name.trim(),
-      email: email.trim(),
-      phone: phone.trim(),
-      company: company.trim(),
-    };
-
-    try {
-      // Отправляем новый контакт на сервер
-      const createdContact = await createContact(newContact);
-
-      // Добавляем полученный контакт в список
-      setContacts((prev) => [...prev, createdContact]);
-
-      // Очищаем форму
-      setName("");
-      setEmail("");
-      setPhone("");
-      setCompany("");
-      setErrors({});
-      setError(null);
-      setShowForm(false);
-
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Не удалось добавить контакт"
-      );
-    }
+  if (!validateForm()) {
+    return;
   }
+
+  const contactData = {
+    name: name.trim(),
+    email: email.trim(),
+    phone: phone.trim(),
+    company: company.trim(),
+  };
+
+  try {
+    if (editingContact) {
+      await updateContact(editingContact.id, contactData);
+
+      const updatedContact = {
+        ...editingContact,
+        ...contactData,
+      };
+
+      setContacts((prev) =>
+        prev.map((contact) =>
+          contact.id === editingContact.id
+            ? updatedContact
+            : contact
+        )
+      );
+    } else {
+      const createdContact = await createContact(contactData);
+
+      setContacts((prev) => [...prev, createdContact]);
+    }
+
+    setName("");
+    setEmail("");
+    setPhone("");
+    setCompany("");
+    setErrors({});
+    setEditingContact(null);
+    setError(null);
+    setShowForm(false);
+
+  } catch (err) {
+    setError(
+      err instanceof Error
+        ? err.message
+        : "Не удалось сохранить контакт"
+    );
+  }
+}
 
 
   
@@ -157,9 +174,37 @@ function ContactsPage() {
 
 
   function closeForm() {
-    setShowForm(false);
-    setErrors({});
-  }
+  setShowForm(false);
+  setEditingContact(null);
+  setName("");
+  setEmail("");
+  setPhone("");
+  setCompany("");
+  setErrors({});
+}
+  function startAdding() {
+  setEditingContact(null);
+  setName("");
+  setEmail("");
+  setPhone("");
+  setCompany("");
+  setErrors({});
+  setError(null);
+  setShowForm(true);
+}
+
+  function startEditing(contact: Contact) {
+  setEditingContact(contact);
+
+  setName(contact.name);
+  setEmail(contact.email);
+  setPhone(contact.phone);
+  setCompany(contact.company);
+
+  setErrors({});
+  setError(null);
+  setShowForm(true);
+}
 
   return (
     <section className="contacts-page">
@@ -171,7 +216,7 @@ function ContactsPage() {
 
         <button
           className="add-contact-button"
-          onClick={() => setShowForm(!showForm)}
+          onClick={startAdding}
         >
           + Добавить контакт
         </button>
@@ -193,8 +238,7 @@ function ContactsPage() {
 
       {showForm && (
         <form className="contact-form" onSubmit={addContact} noValidate>
-          <h2>Новый контакт</h2>
-
+          <h2> {editingContact ? "Редактировать контакт" : "Новый контакт"}</h2>
           <div className="form-field">
             <label htmlFor="contact-name">Имя и фамилия</label>
             <input
@@ -291,7 +335,7 @@ function ContactsPage() {
 
           <div className="form-actions">
             <button type="submit" className="add-contact-button">
-              Сохранить
+              {editingContact ? "Сохранить изменения" : "Добавить контакт"}
             </button>
 
             <button
@@ -304,7 +348,8 @@ function ContactsPage() {
           </div>
         </form>
       )}
-
+      {loading && <p>Загрузка контактов...</p>}
+      {error && <p className="error-message">{error}</p>}
       <div className="contacts-table-wrapper">
         <table className="contacts-table">
           <thead>
@@ -325,6 +370,13 @@ function ContactsPage() {
           <td>{contact.phone || "—"}</td>
           <td>{contact.company || "—"}</td>
           <td>
+            <button
+              className="edit-button"
+              onClick={() => startEditing(contact)}
+            >
+              Редактировать
+            </button>
+
             <button
               className="delete-button"
               onClick={() => deleteContact(contact.id)}
