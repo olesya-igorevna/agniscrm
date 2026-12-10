@@ -1,7 +1,7 @@
 package handler
 
 import (
-	"agnis-crm/internal/domain"
+	"agnis-crm/internal/entities"
 	"bytes"
 	"encoding/json"
 	"io"
@@ -27,9 +27,9 @@ func contactID(c *gin.Context) (int64, bool) {
 	return id, true
 }
 
-func contactInput(c *gin.Context) (domain.ContactInput, bool) {
-	var in domain.ContactInput
-	invalid := func() (domain.ContactInput, bool) {
+func contactInput(c *gin.Context) (entities.ContactInput, bool) {
+	var in entities.ContactInput
+	invalid := func() (entities.ContactInput, bool) {
 		writeError(c, 400, "invalid_json", "ожидается один JSON-объект с корректными типами полей")
 		return in, false
 	}

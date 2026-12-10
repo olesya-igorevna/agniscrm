@@ -1,7 +1,7 @@
 package memory
 
 import (
-	"agnis-crm/internal/domain"
+	"agnis-crm/internal/entities"
 	"sort"
 	"sync"
 	"time"
@@ -18,13 +18,13 @@ type ContactRelations struct {
 
 type Store struct {
 	mu                             sync.RWMutex
-	contacts                       map[int64]domain.Contact
+	contacts                       map[int64]entities.Contact
 	nextContactID                  int64
 	users, companies, usedContacts map[int64]bool
 }
 
 func New(rel ContactRelations) *Store {
-	s := &Store{contacts: make(map[int64]domain.Contact), nextContactID: 1,
+	s := &Store{contacts: make(map[int64]entities.Contact), nextContactID: 1,
 		users: make(map[int64]bool), companies: make(map[int64]bool), usedContacts: make(map[int64]bool)}
 	for _, id := range rel.UserIDs {
 		s.users[id] = true
@@ -42,7 +42,7 @@ func New(rel ContactRelations) *Store {
 func NewWithSeed() *Store {
 	s := New(ContactRelations{UserIDs: []int64{1, 2, 3}, CompanyIDs: []int64{1, 2}, DealContactIDs: []int64{1, 2, 3}})
 	company1, company2, owner3, owner2 := int64(1), int64(2), int64(3), int64(2)
-	seed := []domain.ContactInput{
+	seed := []entities.ContactInput{
 		{FirstName: "Иван", LastName: "Петров", Phone: "+79991234567",
 			Email: "i.petrov@vector.example", CompanyID: &company1, OwnerID: &owner3},
 		{FirstName: "Ольга", LastName: "Соколова", Phone: "+79161112233",
@@ -62,7 +62,7 @@ func NewWithSeed() *Store {
 }
 
 // All returned records are independent copies, including slices and pointers.
-func clone(c domain.Contact) domain.Contact {
+func clone(c entities.Contact) entities.Contact {
 	c.Tags = append([]string{}, c.Tags...)
 	if c.CompanyID != nil {
 		id := *c.CompanyID
@@ -71,16 +71,16 @@ func clone(c domain.Contact) domain.Contact {
 	return c
 }
 
-func contactFromInput(in domain.ContactInput) domain.Contact {
-	c := domain.Contact{FirstName: in.FirstName, LastName: in.LastName, Phone: in.Phone,
+func contactFromInput(in entities.ContactInput) entities.Contact {
+	c := entities.Contact{FirstName: in.FirstName, LastName: in.LastName, Phone: in.Phone,
 		Email: in.Email, Telegram: in.Telegram, CompanyID: in.CompanyID, OwnerID: *in.OwnerID, Tags: in.Tags, Comment: in.Comment}
 	return clone(c)
 }
 
-func (s *Store) ListContacts() []domain.Contact {
+func (s *Store) ListContacts() []entities.Contact {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	items := make([]domain.Contact, 0, len(s.contacts))
+	items := make([]entities.Contact, 0, len(s.contacts))
 	for _, c := range s.contacts {
 		items = append(items, clone(c))
 	}
@@ -88,36 +88,36 @@ func (s *Store) ListContacts() []domain.Contact {
 	return items
 }
 
-func (s *Store) GetContact(id int64) (domain.Contact, error) {
+func (s *Store) GetContact(id int64) (entities.Contact, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	c, ok := s.contacts[id]
 	if !ok {
-		return domain.Contact{}, domain.ErrNotFound
+		return entities.Contact{}, entities.ErrNotFound
 	}
 	return clone(c), nil
 }
 
 // Caller holds mu during reference checks and mutation.
-func (s *Store) checkReferences(in domain.ContactInput) error {
-	var details []domain.FieldError
+func (s *Store) checkReferences(in entities.ContactInput) error {
+	var details []entities.FieldError
 	if in.OwnerID == nil || !s.users[*in.OwnerID] {
-		details = append(details, domain.FieldError{Field: "owner_id", Message: "пользователь не найден"})
+		details = append(details, entities.FieldError{Field: "owner_id", Message: "пользователь не найден"})
 	}
 	if in.CompanyID != nil && !s.companies[*in.CompanyID] {
-		details = append(details, domain.FieldError{Field: "company_id", Message: "компания не найдена"})
+		details = append(details, entities.FieldError{Field: "company_id", Message: "компания не найдена"})
 	}
 	if len(details) > 0 {
-		return &domain.ValidationError{Details: details}
+		return &entities.ValidationError{Details: details}
 	}
 	return nil
 }
 
-func (s *Store) CreateContact(in domain.ContactInput) (domain.Contact, error) {
+func (s *Store) CreateContact(in entities.ContactInput) (entities.Contact, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.checkReferences(in); err != nil {
-		return domain.Contact{}, err
+		return entities.Contact{}, err
 	}
 	now := time.Now().UTC()
 	c := contactFromInput(in)
@@ -127,15 +127,15 @@ func (s *Store) CreateContact(in domain.ContactInput) (domain.Contact, error) {
 	return clone(c), nil
 }
 
-func (s *Store) UpdateContact(id int64, in domain.ContactInput) (domain.Contact, error) {
+func (s *Store) UpdateContact(id int64, in entities.ContactInput) (entities.Contact, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	old, ok := s.contacts[id]
 	if !ok {
-		return domain.Contact{}, domain.ErrNotFound
+		return entities.Contact{}, entities.ErrNotFound
 	}
 	if err := s.checkReferences(in); err != nil {
-		return domain.Contact{}, err
+		return entities.Contact{}, err
 	}
 	c := contactFromInput(in)
 	c.ID, c.CreatedAt, c.UpdatedAt = id, old.CreatedAt, time.Now().UTC()
@@ -147,10 +147,10 @@ func (s *Store) DeleteContact(id int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.contacts[id]; !ok {
-		return domain.ErrNotFound
+		return entities.ErrNotFound
 	}
 	if s.usedContacts[id] {
-		return domain.ErrConflict
+		return entities.ErrConflict
 	}
 	delete(s.contacts, id)
 	return nil

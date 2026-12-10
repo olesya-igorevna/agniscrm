@@ -2,12 +2,13 @@
 **
 !Dockerfile
 !.dockerignore
-!go.mod
-!go.sum
-!cmd/
-!cmd/**
-!internal/
-!internal/**
+!backend/
+!backend/go.mod
+!backend/go.sum
+!backend/cmd/
+!backend/cmd/**
+!backend/internal/
+!backend/internal/**
 
 # Do not send environment files, even if placed under an included directory.
 **/.env

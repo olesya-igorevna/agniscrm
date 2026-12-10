@@ -36,3 +36,5 @@ go.work.sum
 /work/
 /outputs/
 /agniscrm
+
+/backend/agniscrm

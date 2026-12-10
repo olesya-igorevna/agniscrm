@@ -1,7 +1,7 @@
 package handler_test
 
 import (
-	"agnis-crm/internal/domain"
+	"agnis-crm/internal/entities"
 	"agnis-crm/internal/handler"
 	"agnis-crm/internal/storage"
 	"agnis-crm/internal/storage/memory"
@@ -37,9 +37,9 @@ func request(t *testing.T, r http.Handler, method, path, body string, want int) 
 	return w
 }
 
-func contact(t *testing.T, w *httptest.ResponseRecorder) domain.Contact {
+func contact(t *testing.T, w *httptest.ResponseRecorder) entities.Contact {
 	t.Helper()
-	var c domain.Contact
+	var c entities.Contact
 	if err := json.Unmarshal(w.Body.Bytes(), &c); err != nil {
 		t.Fatal(err)
 	}
@@ -59,8 +59,8 @@ func TestContactLifecycle(t *testing.T) {
 		t.Fatal("created contact was not persisted")
 	}
 	var list struct {
-		Items []domain.Contact `json:"items"`
-		Total int              `json:"total"`
+		Items []entities.Contact `json:"items"`
+		Total int                `json:"total"`
 	}
 	if err := json.Unmarshal(request(t, r, "GET", "/api/v1/contacts", "", 200).Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
@@ -126,8 +126,8 @@ func TestContactErrors(t *testing.T) {
 			w := request(t, r, tc.method, tc.path, tc.body, tc.status)
 			var body struct {
 				Error struct {
-					Code    string              `json:"code"`
-					Details []domain.FieldError `json:"details"`
+					Code    string                `json:"code"`
+					Details []entities.FieldError `json:"details"`
 				} `json:"error"`
 			}
 			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
@@ -166,7 +166,7 @@ func TestUnicodeLimits(t *testing.T) {
 func TestConcurrentCreatesAndCopies(t *testing.T) {
 	s := memory.New(memory.ContactRelations{UserIDs: []int64{1}})
 	owner := int64(1)
-	in := domain.ContactInput{FirstName: "Анна", Phone: "+79991234567", OwnerID: &owner, Tags: []string{"лид"}}
+	in := entities.ContactInput{FirstName: "Анна", Phone: "+79991234567", OwnerID: &owner, Tags: []string{"лид"}}
 	var wg sync.WaitGroup
 	for i := 0; i < 30; i++ {
 		wg.Add(1)

@@ -1,7 +1,7 @@
 package handler
 
 import (
-	"agnis-crm/internal/domain"
+	"agnis-crm/internal/entities"
 	"agnis-crm/internal/httpx"
 	"errors"
 	"log"
@@ -12,13 +12,13 @@ import (
 var writeError = httpx.WriteError
 
 func domainError(c *gin.Context, err error) {
-	var validation *domain.ValidationError
+	var validation *entities.ValidationError
 	switch {
 	case errors.As(err, &validation):
 		writeError(c, 400, "validation_error", "некорректные данные", validation.Details...)
-	case errors.Is(err, domain.ErrNotFound):
+	case errors.Is(err, entities.ErrNotFound):
 		writeError(c, 404, "not_found", "запись не найдена")
-	case errors.Is(err, domain.ErrConflict):
+	case errors.Is(err, entities.ErrConflict):
 		writeError(c, 409, "conflict", "запись используется в других данных")
 	default:
 		log.Printf("operation failed: %v", err)
