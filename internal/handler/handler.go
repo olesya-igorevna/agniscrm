@@ -35,6 +35,12 @@ func (h *Handler) Register(r *gin.Engine) {
 		writeError(c, 405, "method_not_allowed", "метод не поддерживается")
 	})
 	r.GET("/health", h.health)
+	companies := r.Group("/api/v1/companies")
+	companies.GET("", h.ListCompanies)
+	companies.GET("/:id", h.GetCompany)
+	companies.POST("", h.CreateCompany)
+	companies.POST("/:id/update", h.UpdateCompany)
+	companies.POST("/:id/delete", h.DeleteCompany)
 
 	contacts := r.Group("/api/v1/contacts")
 	contacts.GET("", h.ListContacts)
