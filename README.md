@@ -80,11 +80,14 @@ export TEST_DATABASE_URL="postgres://agnis:agnis@localhost:5432/agnis?sslmode=di
 go test -race ./...
 ```
 
-Проверка «на живой БД» одной командой (БД → миграции down/up → тесты):
+Проверка «на живой БД» одной командой (БД → миграции up/down/up → тесты):
 
 ```sh
 ./deploy/scripts/check-live-db.sh
 ```
+
+Скрипт работает на **отдельной тестовой базе** `agnis_test` (создаётся и
+пересоздаётся начисто), поэтому основную базу `agnis` не затрагивает.
 
 ## Методы контактов
 
