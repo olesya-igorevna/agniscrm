@@ -20,6 +20,10 @@ func domainError(c *gin.Context, err error) {
 		writeError(c, 404, "not_found", "запись не найдена")
 	case errors.Is(err, domain.ErrConflict):
 		writeError(c, 409, "conflict", "запись используется в других данных")
+	case errors.Is(err, domain.ErrTimeout):
+		writeError(c, 504, "timeout", "превышено время ожидания базы данных")
+	case errors.Is(err, domain.ErrUnavailable):
+		writeError(c, 503, "unavailable", "база данных недоступна")
 	default:
 		log.Printf("operation failed: %v", err)
 		writeError(c, 500, "internal_error", "внутренняя ошибка сервера")
