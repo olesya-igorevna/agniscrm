@@ -51,7 +51,7 @@ goose -dir migrations postgres "$DATABASE_URL" up     # применить за�
 
 ```sh
 export DATABASE_URL="postgres://agnis:agnis@localhost:5432/agnis?sslmode=disable"
-go run ./cmd/server
+go -C backend run ./cmd/server
 ```
 
 Адрес по умолчанию: `http://localhost:8080`.
@@ -63,10 +63,10 @@ go run ./cmd/server
 ### Проверки кода
 
 ```sh
-go fmt ./...
-go vet ./...
-go build ./...
-go test -race ./...
+go -C backend fmt ./...
+go -C backend vet ./...
+go -C backend build ./...
+go -C backend test -race ./...
 ```
 
 ## Интеграционные тесты с PostgreSQL
@@ -77,7 +77,7 @@ go test -race ./...
 
 ```sh
 export TEST_DATABASE_URL="postgres://agnis:agnis@localhost:5432/agnis?sslmode=disable"
-go test -race ./...
+go -C backend test -race ./...
 ```
 
 Проверка «на живой БД» одной командой (БД → миграции down/up → тесты):
@@ -178,7 +178,7 @@ docker run --rm -p 8090:8090 -e HTTP_ADDR=:8090 agniscrm
 Dockerfile собирает `cmd/server` на Go 1.26, затем переносит готовый сервер
 и корневые сертификаты в отдельный образ без компилятора. Сервер запускается
 от непривилегированного пользователя. В контекст сборки попадают только
-`cmd/`, `internal/`, `go.mod`, `go.sum` и файлы сборки; `.env` исключены.
+`backend/cmd/`, `backend/internal/`, `backend/go.mod`, `backend/go.sum` и файлы сборки; `.env` исключены.
 Для запуска приложения из контейнера требуется DATABASE_URL с адресом
 доступной PostgreSQL; миграции применяются отдельно.
 
@@ -214,7 +214,7 @@ CRUD компаний использует основу PostgreSQL из прин
 с применёнными миграциями. Не задавайте адрес рабочей базы:
 
 ```sh
-TEST_DATABASE_URL='postgres://agnis:agnis@localhost:5432/agnis_test?sslmode=disable' go test -race ./...
+TEST_DATABASE_URL='postgres://agnis:agnis@localhost:5432/agnis_test?sslmode=disable' go -C backend test -race ./...
 ```
 
 ### Создание тестовой базы с нуля
@@ -238,7 +238,7 @@ goose -dir migrations postgres "$TEST_DATABASE_URL" up
 goose -dir migrations postgres "$TEST_DATABASE_URL" status
 
 # Выполнить все тесты, включая интеграционные, без использования кеша.
-go test -race -count=1 ./...
+go -C backend test -race -count=1 ./...
 ```
 
 При повторном запуске пропустите `createdb`: миграции `goose up` применяют
@@ -248,7 +248,7 @@ go test -race -count=1 ./...
 
 ## Этапы воронки и сделки на PostgreSQL
 
-Реализация основана на подключении базы из PR #6 (ветка `SQL`). Все методы
+Реализация использует подключение PostgreSQL из принятого PR #6. Все методы
 используют `context` и `DB_TIMEOUT`. Схема stages/deals/tasks уже создана
 миграциями основы PostgreSQL, дополнительных миграций не требуется.
 
@@ -258,7 +258,7 @@ go test -race -count=1 ./...
 docker compose -f deploy/docker-compose.yml up -d --wait db
 export DATABASE_URL='postgres://agnis:agnis@localhost:5432/agnis?sslmode=disable'
 goose -dir migrations postgres "$DATABASE_URL" up
-go run ./cmd/server
+go -C backend run ./cmd/server
 ```
 
 В этой версии `DATABASE_URL` обязателен: сервер работает с PostgreSQL,
@@ -315,7 +315,7 @@ docker compose -f deploy/docker-compose.yml exec -T db createdb -U agnis -O agni
 export TEST_DATABASE_URL='postgres://agnis:agnis@localhost:5432/agnis_test?sslmode=disable'
 goose -dir migrations postgres "$TEST_DATABASE_URL" up
 goose -dir migrations postgres "$TEST_DATABASE_URL" status
-go test -race -count=1 ./...
+go -C backend test -race -count=1 ./...
 ```
 
 Повторно создавать уже существующую базу не нужно. `goose up` применяет только
@@ -329,5 +329,19 @@ go test -race -count=1 ./...
 права CREATE SCHEMA в отдельной тестовой базе. Для повторной проверки порядка:
 
 ```sh
-go test -race -shuffle=on -count=3 ./...
+go -C backend test -race -shuffle=on -count=3 ./...
 ```
+
+
+## Структура репозитория
+
+- `backend/` — Go-модуль agnis-crm: cmd/server, internal, go.mod, go.sum.
+- `backend/internal/entities/` — сущности и ошибки (прежняя папка domain).
+- `backend/internal/utils/length.go` — проверка длины Unicode-строк.
+- `frontend/` — интерфейс React/TypeScript.
+- `migrations/`, `deploy/`, `docs/`, `Dockerfile` — общие файлы в корне.
+
+Все команды в README выполняются из корня репозитория. Команды Go используют
+`go -C backend ...`; Docker и Goose по-прежнему запускаются из корня.
+Нормализация контакта разделена на очистку строк, значения по умолчанию,
+проверки полей и обработку тегов. Контракт API и настройка роутера сохранены.

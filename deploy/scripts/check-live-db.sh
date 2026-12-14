@@ -56,7 +56,7 @@ goose -dir migrations postgres "$DATABASE_URL" status
 # --- 3. Тесты с -race на живой БД -------------------------------------------
 # -count=1 отключает кеш тестов: интеграционные тесты реально выполнятся.
 echo "==> go test -race ./... (с TEST_DATABASE_URL) ..."
-TEST_DATABASE_URL="$TEST_DATABASE_URL" go test -race -count=1 ./...
+TEST_DATABASE_URL="$TEST_DATABASE_URL" go -C "$ROOT/backend" test -race -count=1 ./...
 
 echo
 echo "Готово: БД поднята, миграции down/up прошли, тесты с -race зелёные."
