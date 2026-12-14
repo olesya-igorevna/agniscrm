@@ -1,14 +1,15 @@
+
 import { useState, useEffect, type FormEvent } from "react";
 import {
   getContacts,
   createContact,
   updateContact,
   deleteContact as deleteContactApi,
+  ApiError,
   type Contact,
+  type ContactPayload,
 } from "../../api/contactsApi";
 import "./ContactsPage.css";
-
-
 
 type FormErrors = {
   name?: string;
@@ -17,6 +18,9 @@ type FormErrors = {
   contactMethod?: string;
 };
 
+function getContactName(contact: Contact): string {
+  return `${contact.first_name} ${contact.last_name}`.trim();
+}
 
 function validateEmail(email: string): boolean {
   const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -41,7 +45,6 @@ function ContactsPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [company, setCompany] = useState("");
 
   const [errors, setErrors] = useState<FormErrors>({});
 
@@ -49,7 +52,7 @@ function ContactsPage() {
     async function loadContacts() {
       try {
         const data = await getContacts();
-        setContacts(data);
+        setContacts(data.items);
       } catch (err) {
         setError(
           err instanceof Error
@@ -68,7 +71,7 @@ function ContactsPage() {
     const query = search.toLowerCase();
 
     return (
-      contact.name.toLowerCase().includes(query) ||
+      getContactName(contact).toLowerCase().includes(query) ||
       contact.email.toLowerCase().includes(query)
     );
   });
@@ -81,7 +84,7 @@ function ContactsPage() {
     }
 
     if (email.trim() && !validateEmail(email.trim())) {
-      newErrors.email = "Введите корректный email, например name@mail.com";
+      newErrors.email = "Введите корректный email";
     }
 
     if (phone.trim() && !validatePhone(phone.trim())) {
@@ -93,67 +96,90 @@ function ContactsPage() {
     }
 
     setErrors(newErrors);
-
     return Object.keys(newErrors).length === 0;
   }
 
-  
-  async function addContact(event: FormEvent<HTMLFormElement>) {
-  event.preventDefault();
-
-  if (!validateForm()) {
-    return;
-  }
-
-  const contactData = {
-    name: name.trim(),
-    email: email.trim(),
-    phone: phone.trim(),
-    company: company.trim(),
-  };
-
-  try {
-    if (editingContact) {
-      await updateContact(editingContact.id, contactData);
-
-      const updatedContact = {
-        ...editingContact,
-        ...contactData,
-      };
-
-      setContacts((prev) =>
-        prev.map((contact) =>
-          contact.id === editingContact.id
-            ? updatedContact
-            : contact
-        )
+  function applyServerErrors(err: unknown) {
+    if (!(err instanceof ApiError)) {
+      setError(
+        err instanceof Error ? err.message : "Произошла ошибка"
       );
-    } else {
-      const createdContact = await createContact(contactData);
-
-      setContacts((prev) => [...prev, createdContact]);
+      return;
     }
 
-    setName("");
-    setEmail("");
-    setPhone("");
-    setCompany("");
-    setErrors({});
-    setEditingContact(null);
-    setError(null);
-    setShowForm(false);
+    const newErrors: FormErrors = {};
 
-  } catch (err) {
-    setError(
-      err instanceof Error
-        ? err.message
-        : "Не удалось сохранить контакт"
-    );
+    err.details.forEach((detail) => {
+      switch (detail.field) {
+        case "first_name":
+        case "last_name":
+          newErrors.name = detail.message;
+          break;
+        case "email":
+          newErrors.email = detail.message;
+          break;
+        case "phone":
+          newErrors.phone = detail.message;
+          break;
+        case "contacts":
+          newErrors.contactMethod = detail.message;
+          break;
+      }
+    });
+
+    setErrors(newErrors);
+    setError(err.message);
   }
-}
 
+  async function addContact(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
 
-  
+    if (!validateForm()) {
+      return;
+    }
+
+    const nameParts = name.trim().split(/\s+/);
+    const firstName = nameParts[0];
+    const lastName = nameParts.slice(1).join(" ");
+
+    const contactData: ContactPayload = {
+      first_name: firstName,
+      last_name: lastName,
+      email: email.trim(),
+      phone: phone.trim(),
+      telegram: editingContact?.telegram ?? "",
+      company_id: editingContact?.company_id ?? null,
+      owner_id: editingContact?.owner_id ?? 1,
+      tags: editingContact?.tags ?? [],
+      comment: editingContact?.comment ?? "",
+    };
+
+    try {
+      if (editingContact) {
+        const updatedContact = await updateContact(
+          editingContact.id,
+          contactData
+        );
+
+        setContacts((prev) =>
+          prev.map((contact) =>
+            contact.id === editingContact.id
+              ? updatedContact
+              : contact
+          )
+        );
+      } else {
+        const createdContact = await createContact(contactData);
+        setContacts((prev) => [...prev, createdContact]);
+      }
+
+      closeForm();
+      setError(null);
+    } catch (err) {
+      applyServerErrors(err);
+    }
+  }
+
   async function deleteContact(id: number) {
     try {
       await deleteContactApi(id);
@@ -172,39 +198,35 @@ function ContactsPage() {
     }
   }
 
-
   function closeForm() {
-  setShowForm(false);
-  setEditingContact(null);
-  setName("");
-  setEmail("");
-  setPhone("");
-  setCompany("");
-  setErrors({});
-}
+    setShowForm(false);
+    setEditingContact(null);
+    setName("");
+    setEmail("");
+    setPhone("");
+    setErrors({});
+  }
+
   function startAdding() {
-  setEditingContact(null);
-  setName("");
-  setEmail("");
-  setPhone("");
-  setCompany("");
-  setErrors({});
-  setError(null);
-  setShowForm(true);
-}
+    setEditingContact(null);
+    setName("");
+    setEmail("");
+    setPhone("");
+    setErrors({});
+    setError(null);
+    setShowForm(true);
+  }
 
   function startEditing(contact: Contact) {
-  setEditingContact(contact);
+    setEditingContact(contact);
+    setName(getContactName(contact));
+    setEmail(contact.email);
+    setPhone(contact.phone);
 
-  setName(contact.name);
-  setEmail(contact.email);
-  setPhone(contact.phone);
-  setCompany(contact.company);
-
-  setErrors({});
-  setError(null);
-  setShowForm(true);
-}
+    setErrors({});
+    setError(null);
+    setShowForm(true);
+  }
 
   return (
     <section className="contacts-page">
@@ -238,7 +260,10 @@ function ContactsPage() {
 
       {showForm && (
         <form className="contact-form" onSubmit={addContact} noValidate>
-          <h2> {editingContact ? "Редактировать контакт" : "Новый контакт"}</h2>
+          <h2>
+            {editingContact ? "Редактировать контакт" : "Новый контакт"}
+          </h2>
+
           <div className="form-field">
             <label htmlFor="contact-name">Имя и фамилия</label>
             <input
@@ -248,9 +273,7 @@ function ContactsPage() {
               value={name}
               onChange={(event) => {
                 setName(event.target.value);
-                if (errors.name) {
-                  setErrors((prev) => ({ ...prev, name: undefined }));
-                }
+                setErrors((prev) => ({ ...prev, name: undefined }));
               }}
             />
             {errors.name && (
@@ -267,21 +290,12 @@ function ContactsPage() {
               placeholder="name@mail.com"
               value={email}
               onChange={(event) => {
-                const value = event.target.value;
-                setEmail(value);
-
-                if (errors.email || errors.contactMethod) {
-                  setErrors((prev) => ({
-                    ...prev,
-                    email: value.trim() && !validateEmail(value.trim())
-                      ? "Введите корректный email"
-                      : undefined,
-                    contactMethod:
-                      value.trim() || phone.trim()
-                        ? undefined
-                        : prev.contactMethod,
-                  }));
-                }
+                setEmail(event.target.value);
+                setErrors((prev) => ({
+                  ...prev,
+                  email: undefined,
+                  contactMethod: undefined,
+                }));
               }}
             />
             {errors.email && (
@@ -298,21 +312,12 @@ function ContactsPage() {
               placeholder="+7 900 123-45-67"
               value={phone}
               onChange={(event) => {
-                const value = event.target.value;
-                setPhone(value);
-
-                if (errors.phone || errors.contactMethod) {
-                  setErrors((prev) => ({
-                    ...prev,
-                    phone: value.trim() && !validatePhone(value.trim())
-                      ? "Проверьте номер телефона"
-                      : undefined,
-                    contactMethod:
-                      value.trim() || email.trim()
-                        ? undefined
-                        : prev.contactMethod,
-                  }));
-                }
+                setPhone(event.target.value);
+                setErrors((prev) => ({
+                  ...prev,
+                  phone: undefined,
+                  contactMethod: undefined,
+                }));
               }}
             />
             {errors.phone && (
@@ -321,16 +326,6 @@ function ContactsPage() {
             {errors.contactMethod && (
               <p className="error-message">{errors.contactMethod}</p>
             )}
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="contact-company">Компания</label>
-            <input
-              id="contact-company"
-              placeholder="Название компании"
-              value={company}
-              onChange={(event) => setCompany(event.target.value)}
-            />
           </div>
 
           <div className="form-actions">
@@ -348,8 +343,10 @@ function ContactsPage() {
           </div>
         </form>
       )}
+
       {loading && <p>Загрузка контактов...</p>}
       {error && <p className="error-message">{error}</p>}
+
       <div className="contacts-table-wrapper">
         <table className="contacts-table">
           <thead>
@@ -362,39 +359,45 @@ function ContactsPage() {
             </tr>
           </thead>
 
-      <tbody>
-      {filteredContacts.map((contact) => (
-        <tr key={contact.id}>
-          <td className="contact-name">{contact.name}</td>
-          <td>{contact.email || "—"}</td>
-          <td>{contact.phone || "—"}</td>
-          <td>{contact.company || "—"}</td>
-          <td>
-            <button
-              className="edit-button"
-              onClick={() => startEditing(contact)}
-            >
-              Редактировать
-            </button>
+          <tbody>
+            {filteredContacts.map((contact) => (
+              <tr key={contact.id}>
+                <td className="contact-name">
+                  {getContactName(contact)}
+                </td>
+                <td>{contact.email || "—"}</td>
+                <td>{contact.phone || "—"}</td>
+                <td>
+                  {contact.company_id
+                    ? `Компания #${contact.company_id}`
+                    : "—"}
+                </td>
+                <td>
+                  <button
+                    className="edit-button"
+                    onClick={() => startEditing(contact)}
+                  >
+                    Редактировать
+                  </button>
 
-            <button
-              className="delete-button"
-              onClick={() => deleteContact(contact.id)}
-            >
-              Удалить
-            </button>
-          </td>
-        </tr>
-      ))}
+                  <button
+                    className="delete-button"
+                    onClick={() => deleteContact(contact.id)}
+                  >
+                    Удалить
+                  </button>
+                </td>
+              </tr>
+            ))}
 
-      {filteredContacts.length === 0 && (
-        <tr>
-          <td colSpan={5} className="empty-message">
-            Контакты не найдены
-          </td>
-        </tr>
-      )}
-      </tbody>
+            {filteredContacts.length === 0 && (
+              <tr>
+                <td colSpan={5} className="empty-message">
+                  Контакты не найдены
+                </td>
+              </tr>
+            )}
+          </tbody>
         </table>
       </div>
     </section>
