@@ -1,0 +1,184 @@
+
+.contacts-page {
+  padding: 32px;
+}
+
+.contacts-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 28px;
+}
+
+.contacts-heading h1 {
+  margin: 0 0 8px;
+  font-size: 28px;
+}
+
+.contacts-heading p {
+  margin: 0;
+  color: #8992a3;
+}
+
+.add-contact-button {
+  border: none;
+  border-radius: 8px;
+  padding: 12px 18px;
+  background: #6955d9;
+  color: white;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.add-contact-button:hover {
+  background: #5541c5;
+}
+
+.contacts-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.search-input {
+  width: 350px;
+  max-width: 100%;
+  padding: 12px 16px;
+  border: 1px solid #e0e3eb;
+  border-radius: 8px;
+  outline: none;
+}
+
+.search-input:focus {
+  border-color: #6955d9;
+}
+
+.contacts-count {
+  color: #8992a3;
+  font-size: 14px;
+}
+
+.contacts-table-wrapper {
+  overflow-x: auto;
+  background: white;
+  border: 1px solid #e8eaf0;
+  border-radius: 12px;
+}
+
+.contacts-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.contacts-table th,
+.contacts-table td {
+  padding: 18px 20px;
+  border-bottom: 1px solid #eef0f4;
+  white-space: nowrap;
+}
+
+.contacts-table th {
+  color: #8992a3;
+  background: #fafbfc;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.contacts-table td {
+  font-size: 14px;
+}
+
+.contact-name {
+  font-weight: 600;
+}
+
+.delete-button {
+  border: none;
+  background: transparent;
+  color: #dc5353;
+  cursor: pointer;
+}
+
+.delete-button:hover {
+  text-decoration: underline;
+}
+
+.empty-message {
+  padding: 40px !important;
+  text-align: center;
+  color: #8992a3;
+}
+
+.contact-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 24px;
+  padding: 24px;
+  background: white;
+  border: 1px solid #e8eaf0;
+  border-radius: 12px;
+}
+
+.contact-form h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+.contact-form input {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #e0e3eb;
+  border-radius: 8px;
+}
+
+.form-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.cancel-button {
+  padding: 12px 18px;
+  border: 1px solid #e0e3eb;
+  border-radius: 8px;
+  background: white;
+  cursor: pointer;
+}
+
+@media (max-width: 700px) {
+  .contacts-page {
+    padding: 20px;
+  }
+
+  .contacts-heading,
+  .contacts-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.form-field label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.input-error {
+  border: 1px solid #e53935 !important;
+  outline: none;
+}
+
+.error-message {
+  color: #e53935;
+  font-size: 13px;
+  margin: 0;
+}
