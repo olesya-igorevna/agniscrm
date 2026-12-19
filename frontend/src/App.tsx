@@ -1,7 +1,24 @@
+
+import { useState } from "react";
 import "./App.css";
 import ContactsPage from "./pages/ContactsPage/ContactsPage";
+import LoginPage from "./pages/LoginPage/LoginPage";
 
 function App() {
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+
+  const handleLogin = (email: string, password: string) => {
+    // Временно переключаем экран.
+    // Настоящую проверку подключим через backend API.
+    if (email && password) {
+      setIsLoggedIn(true);
+    }
+  };
+
+  if (!isLoggedIn) {
+    return <LoginPage onLogin={handleLogin} />;
+  }
+
   return (
     <div className="app">
       <aside className="sidebar">
